@@ -395,6 +395,28 @@ type MemorySpec struct {
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	TTLDays int `json:"ttlDays,omitempty"`
+
+	// AutoSaveInterval is the number of user turns between automatic memory saves.
+	// After every N user turns the agent extracts and stores key information (user
+	// intent, preferences, learnings) from the session. Defaults to 5 when unset.
+	// +optional
+	// +kubebuilder:default=5
+	// +kubebuilder:validation:Minimum=1
+	AutoSaveInterval *int `json:"autoSaveInterval,omitempty"`
+
+	// Summarizer configures the LLM-based summarizer used to extract memories
+	// from a session before they are embedded and stored.
+	// +optional
+	Summarizer *MemorySummarizerConfig `json:"summarizer,omitempty"`
+}
+
+// MemorySummarizerConfig configures the LLM-based memory extraction summarizer.
+type MemorySummarizerConfig struct {
+	// PromptTemplate is a custom prompt used to extract memories from a conversation.
+	// The template must contain the "{content}" placeholder, which is substituted with
+	// the conversation text. If not specified, a built-in default prompt is used.
+	// +optional
+	PromptTemplate *string `json:"promptTemplate,omitempty"`
 }
 
 type DeclarativeDeploymentSpec struct {

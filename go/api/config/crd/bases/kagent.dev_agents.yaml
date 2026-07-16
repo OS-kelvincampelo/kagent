@@ -13057,11 +13057,31 @@ spec:
                   memory:
                     description: Memory configuration for the agent.
                     properties:
+                      autoSaveInterval:
+                        default: 5
+                        description: |-
+                          AutoSaveInterval is the number of user turns between automatic memory saves.
+                          After every N user turns the agent extracts and stores key information (user
+                          intent, preferences, learnings) from the session. Defaults to 5 when unset.
+                        minimum: 1
+                        type: integer
                       modelConfig:
                         description: |-
                           ModelConfig is the name of the ModelConfig object whose embedding
                           provider will be used to generate memory vectors.
                         type: string
+                      summarizer:
+                        description: |-
+                          Summarizer configures the LLM-based summarizer used to extract memories
+                          from a session before they are embedded and stored.
+                        properties:
+                          promptTemplate:
+                            description: |-
+                              PromptTemplate is a custom prompt used to extract memories from a conversation.
+                              The template must contain the "{content}" placeholder, which is substituted with
+                              the conversation text. If not specified, a built-in default prompt is used.
+                            type: string
+                        type: object
                       ttlDays:
                         description: |-
                           TTLDays controls how many days a stored memory entry remains valid before

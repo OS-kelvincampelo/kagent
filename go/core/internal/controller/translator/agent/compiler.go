@@ -307,6 +307,12 @@ func (a *adkApiTranslator) translateInlineAgent(ctx context.Context, agent v1alp
 			TTLDays:   spec.Declarative.Memory.TTLDays,
 			Embedding: embCfg,
 		}
+		if spec.Declarative.Memory.AutoSaveInterval != nil {
+			cfg.Memory.AutoSaveInterval = spec.Declarative.Memory.AutoSaveInterval
+		}
+		if spec.Declarative.Memory.Summarizer != nil && spec.Declarative.Memory.Summarizer.PromptTemplate != nil {
+			cfg.Memory.SummarizerPrompt = *spec.Declarative.Memory.Summarizer.PromptTemplate
+		}
 
 		mergeDeploymentData(mdd, embMdd)
 		if spec.Declarative.Memory.ModelConfig != spec.Declarative.ModelConfig {

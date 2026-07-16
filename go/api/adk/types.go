@@ -448,6 +448,12 @@ func ModelToEmbeddingConfig(m Model) *EmbeddingConfig {
 type MemoryConfig struct {
 	TTLDays   int              `json:"ttl_days,omitempty"`
 	Embedding *EmbeddingConfig `json:"embedding,omitempty"`
+	// AutoSaveInterval is the number of user turns between automatic memory saves.
+	// Nil means use the runtime default (5).
+	AutoSaveInterval *int `json:"auto_save_interval,omitempty"`
+	// SummarizerPrompt is a custom prompt template for memory extraction. It must
+	// contain the "{content}" placeholder. Empty means use the built-in default.
+	SummarizerPrompt string `json:"summarizer_prompt,omitempty"`
 }
 
 type NetworkConfig struct {
