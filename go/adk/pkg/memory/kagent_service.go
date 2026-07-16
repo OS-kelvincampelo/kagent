@@ -21,12 +21,13 @@ import (
 // KagentMemoryService implements memory.Service by storing memories
 // via the Kagent backend API (backed by pgvector).
 type KagentMemoryService struct {
-	agentName       string
-	apiURL          string
-	client          *http.Client
-	ttlDays         int
-	embeddingClient *embedding.Client
-	model           adkmodel.LLM // Optional: for session summarization
+	agentName        string
+	apiURL           string
+	client           *http.Client
+	ttlDays          int
+	embeddingClient  *embedding.Client
+	model            adkmodel.LLM // Optional: for session summarization
+	summarizerPrompt string       // Optional: custom summarizer prompt (must contain "{content}")
 }
 
 // Config for creating a new KagentMemoryService.
@@ -43,6 +44,9 @@ type Config struct {
 	EmbeddingConfig *adk.EmbeddingConfig
 	// Model for session summarization (optional)
 	Model adkmodel.LLM
+	// SummarizerPrompt is a custom prompt template for memory extraction (optional).
+	// It must contain the "{content}" placeholder; empty uses the built-in default.
+	SummarizerPrompt string
 }
 
 // New creates a new KagentMemoryService.
@@ -70,12 +74,13 @@ func New(cfg Config) (*KagentMemoryService, error) {
 	}
 
 	return &KagentMemoryService{
-		agentName:       cfg.AgentName,
-		apiURL:          strings.TrimSuffix(cfg.APIURL, "/"),
-		client:          client,
-		ttlDays:         cfg.TTLDays,
-		embeddingClient: embClient,
-		model:           cfg.Model,
+		agentName:        cfg.AgentName,
+		apiURL:           strings.TrimSuffix(cfg.APIURL, "/"),
+		client:           client,
+		ttlDays:          cfg.TTLDays,
+		embeddingClient:  embClient,
+		model:            cfg.Model,
+		summarizerPrompt: cfg.SummarizerPrompt,
 	}, nil
 }
 
@@ -251,7 +256,12 @@ func (s *KagentMemoryService) summarizeContent(ctx context.Context, content stri
 		return nil, nil
 	}
 
-	prompt := fmt.Sprintf(`Extract and summarize the key information from this conversation that would be useful for the agent to remember in future interactions.
+	var prompt string
+	if s.summarizerPrompt != "" {
+		// Custom prompt template: substitute the "{content}" placeholder.
+		prompt = strings.ReplaceAll(s.summarizerPrompt, "{content}", content)
+	} else {
+		prompt = fmt.Sprintf(`Extract and summarize the key information from this conversation that would be useful for the agent to remember in future interactions.
 
 Focus on:
 - User preferences, decisions, and explicit requests
@@ -269,6 +279,7 @@ Conversation:
 %s
 
 Summary (JSON List):`, content)
+	}
 
 	// Create LLM request
 	req := &adkmodel.LLMRequest{

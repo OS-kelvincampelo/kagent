@@ -12,6 +12,7 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/go-logr/zapr"
 	"github.com/kagent-dev/kagent/go/adk/pkg/a2a"
+	kagentagent "github.com/kagent-dev/kagent/go/adk/pkg/agent"
 	"github.com/kagent-dev/kagent/go/adk/pkg/app"
 	"github.com/kagent-dev/kagent/go/adk/pkg/auth"
 	"github.com/kagent-dev/kagent/go/adk/pkg/config"
@@ -21,6 +22,7 @@ import (
 	"github.com/kagent-dev/kagent/go/adk/pkg/telemetry"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	adkmodel "google.golang.org/adk/v2/model"
 )
 
 func setupLogger(logLevel string) (logr.Logger, *zap.Logger) {
@@ -171,12 +173,26 @@ func main() {
 	// Build memory service if configured.
 	var memoryService *kagentmemory.KagentMemoryService
 	if agentConfig.Memory != nil && kagentURL != "" {
+		// Build a summarizer LLM from the agent's model so extracted memories are
+		// summarized before embedding. Best-effort: if it fails, fall back to storing
+		// raw session content (summarization is simply skipped).
+		var summarizerModel adkmodel.LLM
+		if agentConfig.Model != nil {
+			m, err := kagentagent.CreateLLM(ctx, agentConfig.Model, logger)
+			if err != nil {
+				logger.Error(err, "Failed to build summarizer model for memory; storing raw content instead")
+			} else {
+				summarizerModel = m
+			}
+		}
 		memSvc, err := kagentmemory.New(kagentmemory.Config{
-			AgentName:       appName,
-			APIURL:          kagentURL,
-			HTTPClient:      httpClient,
-			TTLDays:         agentConfig.Memory.TTLDays,
-			EmbeddingConfig: agentConfig.Memory.Embedding,
+			AgentName:        appName,
+			APIURL:           kagentURL,
+			HTTPClient:       httpClient,
+			TTLDays:          agentConfig.Memory.TTLDays,
+			EmbeddingConfig:  agentConfig.Memory.Embedding,
+			Model:            summarizerModel,
+			SummarizerPrompt: agentConfig.Memory.SummarizerPrompt,
 		})
 		if err != nil {
 			logger.Error(err, "Failed to create memory service")

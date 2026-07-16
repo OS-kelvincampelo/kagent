@@ -13,12 +13,17 @@ import (
 	"github.com/kagent-dev/kagent/go/adk/pkg/sts"
 	"github.com/kagent-dev/kagent/go/adk/pkg/tools"
 	"github.com/kagent-dev/kagent/go/api/adk"
+	adkagent "google.golang.org/adk/v2/agent"
 	adkmemory "google.golang.org/adk/v2/memory"
 	adkplugin "google.golang.org/adk/v2/plugin"
 	"google.golang.org/adk/v2/runner"
 	adksession "google.golang.org/adk/v2/session"
 	adktool "google.golang.org/adk/v2/tool"
 )
+
+// defaultMemoryAutoSaveInterval is the number of user turns between automatic
+// memory saves when the Agent's memory config does not specify an interval.
+const defaultMemoryAutoSaveInterval = 5
 
 func agentNameFromAppName(appName string) string {
 	if idx := strings.LastIndex(appName, "__NS__"); idx >= 0 {
@@ -101,6 +106,23 @@ func CreateRunnerConfig(
 		}
 	}
 
+	// Periodic memory auto-save: mirror the Python runtime by saving the session to
+	// long-term memory every N user turns. N comes from the Agent's memory config
+	// (auto_save_interval), defaulting to defaultMemoryAutoSaveInterval when unset.
+	if memoryService != nil {
+		interval := resolveMemoryAutoSaveInterval(agentConfig.Memory)
+		autoSavePlugin, err := adkplugin.New(adkplugin.Config{
+			Name: "kagent-memory-autosave",
+			AfterRunCallback: func(ic adkagent.InvocationContext) {
+				maybeAutoSaveSessionToMemory(ic, log, ic.Memory(), ic.Session(), interval)
+			},
+		})
+		if err != nil {
+			return runner.Config{}, nil, fmt.Errorf("failed to create memory auto-save plugin: %w", err)
+		}
+		adkPlugins = append(adkPlugins, autoSavePlugin)
+	}
+
 	cfg := runner.Config{
 		AppName:        appName,
 		Agent:          adkAgent,
@@ -143,4 +165,40 @@ func buildTokenPropagationPlugin(ctx context.Context, log logr.Logger) (*sts.Tok
 
 	log.Info("Enabling STS token propagation plugin", "wellKnownURI", stsWellKnownURI)
 	return sts.NewTokenPropagationPlugin(integration, log), nil
+}
+
+// resolveMemoryAutoSaveInterval returns the configured auto-save interval (in user
+// turns), falling back to defaultMemoryAutoSaveInterval when unset or non-positive.
+func resolveMemoryAutoSaveInterval(mem *adk.MemoryConfig) int {
+	if mem != nil && mem.AutoSaveInterval != nil && *mem.AutoSaveInterval > 0 {
+		return *mem.AutoSaveInterval
+	}
+	return defaultMemoryAutoSaveInterval
+}
+
+// maybeAutoSaveSessionToMemory saves the session to long-term memory when the number
+// of user turns in the session is a non-zero multiple of interval. It is a no-op when
+// the memory service or session is nil, or when interval is not yet reached.
+func maybeAutoSaveSessionToMemory(
+	ctx context.Context,
+	log logr.Logger,
+	mem adkagent.Memory,
+	sess adksession.Session,
+	interval int,
+) {
+	if mem == nil || sess == nil || interval <= 0 {
+		return
+	}
+	userTurns := 0
+	for e := range sess.Events().All() {
+		if e != nil && e.Author == "user" {
+			userTurns++
+		}
+	}
+	if userTurns > 0 && userTurns%interval == 0 {
+		log.V(1).Info("Auto-saving session to memory", "sessionID", sess.ID(), "userTurns", userTurns)
+		if err := mem.AddSessionToMemory(ctx, sess); err != nil {
+			log.Error(err, "Failed to auto-save session to memory", "sessionID", sess.ID())
+		}
+	}
 }
