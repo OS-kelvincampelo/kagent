@@ -34,6 +34,7 @@ class KagentMemoryService(BaseMemoryService):
         http_client: httpx.AsyncClient,
         embedding_config: Optional[EmbeddingConfig] = None,
         ttl_days: int = 0,
+        summarizer_prompt: Optional[str] = None,
     ):
         """Initialize KagentMemoryService.
 
@@ -42,11 +43,14 @@ class KagentMemoryService(BaseMemoryService):
             http_client: Async HTTP client configured with base_url for Kagent API
             embedding_config: Configuration for embedding model (EmbeddingConfig only).
             ttl_days: TTL for memory entries in days. 0 means use the server default.
+            summarizer_prompt: Optional custom prompt template for memory extraction.
+                Must contain the "{content}" placeholder. None uses the built-in default.
         """
         self.agent_name = agent_name
         self.client = http_client
         self.embedding_config = embedding_config
         self.ttl_days = ttl_days
+        self.summarizer_prompt = summarizer_prompt
         self._embedding_client = KAgentEmbedding(embedding_config) if embedding_config else None
 
     async def add_session_to_memory(self, session: Session, model: Optional[Any] = None) -> None:
@@ -316,9 +320,12 @@ class KagentMemoryService(BaseMemoryService):
             logger.debug("No model provided for summarization, using original content")
             return [content]
 
+        # A custom prompt template (from the Agent's memory.summarizer_prompt) takes
+        # precedence; otherwise fall back to the built-in default. Both must contain the
+        # "{content}" placeholder, which is substituted with the conversation text.
         # NOTE: In the future, we may allow configuring a separate, potentially cheaper
         # model specifically for summarization tasks to optimize costs.
-        prompt = """Extract and summarize the key information from this conversation that would be useful for the agent to remember in future interactions.
+        prompt = self.summarizer_prompt or """Extract and summarize the key information from this conversation that would be useful for the agent to remember in future interactions.
 
 Focus on:
 - User preferences, decisions, and explicit requests
@@ -346,7 +353,7 @@ Summary (JSON List):"""
                 contents=[
                     Content(
                         role="user",
-                        parts=[Part(text=prompt.format(content=content))],
+                        parts=[Part(text=prompt.replace("{content}", content))],
                     )
                 ],
             )

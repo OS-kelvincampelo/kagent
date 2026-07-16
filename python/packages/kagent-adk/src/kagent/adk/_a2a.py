@@ -113,6 +113,7 @@ class KAgentApp:
                     http_client=http_client,
                     embedding_config=self.agent_config.memory.embedding,
                     ttl_days=self.agent_config.memory.ttl_days,
+                    summarizer_prompt=self.agent_config.memory.summarizer_prompt,
                 )
 
         def create_runner() -> Runner:

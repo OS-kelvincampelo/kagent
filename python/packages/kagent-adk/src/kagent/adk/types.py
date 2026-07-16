@@ -366,6 +366,11 @@ class MemoryConfig(BaseModel):
 
     ttl_days: int = 0  # TTL for memory entries in days. 0 means use the server default.
     embedding: EmbeddingConfig | None = None  # Embedding model config for memory tools.
+    # Number of user turns between automatic memory saves. Defaults to 5.
+    auto_save_interval: int = 5
+    # Custom summarizer prompt for memory extraction. Must contain the "{content}"
+    # placeholder. None uses the built-in default prompt.
+    summarizer_prompt: str | None = None
 
 
 class NetworkConfig(BaseModel):
@@ -574,6 +579,12 @@ class AgentConfig(BaseModel):
             else:
                 agent.instruction += memory_suffix
 
+            # Interval (in user turns) between automatic memory saves. Configurable via
+            # the Agent's memory.auto_save_interval; defaults to 5 when unset/invalid.
+            auto_save_interval = self.memory.auto_save_interval if self.memory else 5
+            if auto_save_interval < 1:
+                auto_save_interval = 5
+
             # Define auto-save callback
             async def auto_save_session_to_memory_callback(callback_context: CallbackContext):
                 try:
@@ -581,8 +592,8 @@ class AgentConfig(BaseModel):
                     # Count user messages from events list
                     user_msg_count = sum(1 for e in session.events if e.author == "user")
 
-                    # Save every 5 turns (skip 0)
-                    if user_msg_count > 0 and user_msg_count % 5 == 0:
+                    # Save every N turns (skip 0)
+                    if user_msg_count > 0 and user_msg_count % auto_save_interval == 0:
                         logger.info("Auto-saving session %s to memory (turn %d)", session.id, user_msg_count)
 
                         # Pass the agent's model directly for summarization
