@@ -111,7 +111,7 @@ spec:
   - `PrefetchMemoryTool`: Runs on the first user message only and auto-appends relevant past context to the initial user message.
 - **Service**:
   - `KagentMemoryService`: Embedding generation (LiteLLM, 768 dims) and session summarization. Expects an `EmbeddingConfig` instance (e.g. `agent_config.embedding`).
-  - **Auto-Save Callback**: Fires `add_session_to_memory` every 5 user turns.
+  - **Auto-Save Callback**: Fires `add_session_to_memory` every N user turns, where N is the Agent's `memory.autoSaveInterval` (default 5).
 - **Instruction**: When memory is enabled, the agent’s instruction is extended with two lines: use `save_memory` for findings and learnings, and `load_memory` when more context is needed.
 
 ### 4. UI
@@ -126,8 +126,8 @@ This describes how the memory system works for an agent. This is inspired by the
 
 Memory is saved in two ways:
 
-1. **Auto-Save (Periodic)**: Every **5 user turns**, the `auto_save_session_to_memory_callback` is triggered.
-   - The current session content is sent to the LLM to "extract and summarize key information".
+1. **Auto-Save (Periodic)**: Every **N user turns** (the Agent's `memory.autoSaveInterval`, default **5**), the `auto_save_session_to_memory_callback` is triggered.
+   - The current session content is sent to the LLM to "extract and summarize key information". The summarization prompt can be customized via the Agent's `memory.summarizer.promptTemplate` (the template must contain the `{content}` placeholder); otherwise a built-in default prompt is used.
    - The summary is embedded and stored in the database.
    - This happens async as a background process since the agent interaction does not rely on memory being immediately available.
 2. **Explicit Save (Tool)**: The agent can decide to call `SaveMemoryTool(content="...")`.
